@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 3,
+  "generatedAt": "2099-01-01T00:00:00.000Z",
+  "providers": [
+    {
+      "provider": "claude",
+      "label": "Claude",
+      "plan": "fixture",
+      "source": "fixture",
+      "state": {
+        "status": "fresh",
+        "stale": false,
+        "refreshedAt": "2099-01-01T00:00:00.000Z"
+      },
+      "windows": [
+        {
+          "id": "five_hour",
+          "label": "session",
+          "kind": "session",
+          "percentUsed": 26,
+          "percentRemaining": 74,
+          "resetsAt": "2099-01-01T05:00:00.000Z",
+          "windowSeconds": 18000,
+          "pace": {
+            "status": "behind",
+            "burnMultiple": 0.75
+          }
+        },
+        {
+          "id": "weekly",
+          "label": "week",
+          "kind": "weekly",
+          "percentUsed": 58,
+          "percentRemaining": 42,
+          "resetsAt": "2099-01-08T00:00:00.000Z",
+          "windowSeconds": 604800,
+          "pace": {
+            "status": "ahead",
+            "burnMultiple": 1.25
+          }
+        }
+      ]
+    }
+  ]
+}

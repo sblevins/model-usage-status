@@ -1,0 +1,47 @@
+.model-usage-panel-label {
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-usage-panel-warning {
+  color: #f9c440;
+}
+
+.model-usage-panel-critical {
+  color: #ff7b63;
+  font-weight: 700;
+}
+
+.model-usage-menu-title {
+  font-weight: 700;
+  font-size: 1.05em;
+}
+
+.model-usage-provider-title {
+  font-weight: 700;
+  padding-top: 2px;
+}
+
+.model-usage-provider-status,
+.model-usage-menu-footnote {
+  color: #9a9996;
+  font-size: 0.9em;
+}
+
+.model-usage-window {
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-usage-menu-warning {
+  color: #f9c440;
+}
+
+.model-usage-menu-error {
+  color: #ff7b63;
+  max-width: 520px;
+}
+
+.model-usage-menu-empty {
+  color: #9a9996;
+}
