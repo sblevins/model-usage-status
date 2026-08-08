@@ -1,0 +1,105 @@
+{
+  description = "GNOME panel status for subscription-model quotas";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.home-manager.url = "github:nix-community/home-manager/release-26.05";
+  inputs.home-manager.inputs.nixpkgs.follows = "nixpkgs";
+
+  outputs =
+    {
+      self,
+      home-manager,
+      nixpkgs,
+    }:
+    let
+      uuid = "model-usage-status@sblevins.dev";
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs systems;
+    in
+    {
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        rec {
+          model-usage-status = pkgs.stdenvNoCC.mkDerivation {
+            pname = "model-usage-status";
+            version = "1.0.0";
+            src = self;
+
+            dontBuild = true;
+
+            installPhase = ''
+              runHook preInstall
+              destination="$out/share/gnome-shell/extensions/${uuid}"
+              mkdir -p "$destination"
+              cp extension/extension.js "$destination/"
+              cp extension/metadata.json "$destination/"
+              cp extension/quotaModel.js "$destination/"
+              cp extension/stylesheet.css "$destination/"
+              runHook postInstall
+            '';
+
+            meta = {
+              description = "GNOME panel status for subscription-model quotas";
+              homepage = "https://github.com/sblevins/model-usage-status";
+              license = pkgs.lib.licenses.mit;
+              platforms = pkgs.lib.platforms.linux;
+            };
+          };
+
+          default = model-usage-status;
+        }
+      );
+
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          package = self.packages.${system}.default;
+
+          tests =
+            pkgs.runCommand "model-usage-status-tests"
+              {
+                nativeBuildInputs = [
+                  pkgs.jq
+                  pkgs.nodejs
+                ];
+              }
+              ''
+                node --test ${self}/tests/model-usage-status.test.mjs
+                node --check ${self}/extension/extension.js
+                node --check ${self}/extension/quotaModel.js
+                jq -e . ${self}/extension/metadata.json >/dev/null
+                touch "$out"
+              '';
+
+          home-manager-module =
+            (home-manager.lib.homeManagerConfiguration {
+              inherit pkgs;
+              modules = [
+                self.homeManagerModules.default
+                {
+                  home.username = "test-user";
+                  home.homeDirectory = "/home/test-user";
+                  home.stateVersion = "26.05";
+                  programs.model-usage-status.enable = true;
+                }
+              ];
+            }).activationPackage;
+        }
+      );
+
+      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-rfc-style);
+
+      homeManagerModules.default = import ./nix/home-manager.nix {
+        inherit self uuid;
+      };
+    };
+}

@@ -1,0 +1,9 @@
+{
+  "uuid": "model-usage-status@sblevins.dev",
+  "name": "Model Usage Status",
+  "description": "Shows Claude, Codex, Grok, and other subscription quota windows in the GNOME panel.",
+  "url": "https://github.com/sblevins/model-usage-status",
+  "version": 1,
+  "version-name": "1.0.0",
+  "shell-version": ["50"]
+}
