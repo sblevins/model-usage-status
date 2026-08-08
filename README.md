@@ -13,7 +13,7 @@ Claude 5h 74% 7d 42%  ·  Codex 5h 58% 7d 77%  ·  Grok ?
 ## Requirements
 
 - GNOME Shell 50
-- `quota-axi` installed in `~/.local/bin`, available through `PATH`, or configured with an absolute path
+- `quota-axi` that emits normalized JSON schema version 3, installed in `~/.local/bin`, available through `PATH`, or configured with an absolute path
 - Local subscription credentials supported by `quota-axi`
 
 ## Home Manager installation
@@ -25,9 +25,15 @@ Add this repository as a flake input and import its Home Manager module:
   inputs.model-usage-status.url = "github:sblevins/model-usage-status";
 
   outputs =
-    { home-manager, model-usage-status, ... }@inputs:
+    {
+      home-manager,
+      model-usage-status,
+      nixpkgs,
+      ...
+    }:
     {
       homeConfigurations.my-user = home-manager.lib.homeManagerConfiguration {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
         modules = [
           model-usage-status.homeManagerModules.default
           {
@@ -47,20 +53,14 @@ Add this repository as a flake input and import its Home Manager module:
 ```
 
 Apply the configuration, then log out and back in once if the running GNOME session has not discovered the new extension yet.
-The module installs the extension, writes its JSON configuration, and records its UUID in GNOME's enabled-extension setting.
+The module installs the extension, writes its JSON configuration, and asks GNOME settings to enable its UUID.
+If that settings update fails, Home Manager prints the manual `gnome-extensions enable` command to run in an active GNOME session.
 
 Plain version: turn the module on, rebuild Home Manager, and the status item appears in the GNOME top panel.
 
 ## Options
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `programs.model-usage-status.enable` | `false` | Install and enable the extension. |
-| `programs.model-usage-status.providers` | Claude, Codex, Grok | Select providers and their panel order. |
-| `programs.model-usage-status.refreshSeconds` | `300` | Set the refresh interval from 60 through 3,600 seconds. |
-| `programs.model-usage-status.commandTimeoutSeconds` | `45` | Stop a quota request after 5 through 120 seconds. |
-| `programs.model-usage-status.binary` | `null` | Override quota-axi discovery with an absolute path. |
-| `programs.model-usage-status.package` | Flake package | Override the extension package. |
+The authoritative option declarations, defaults, and validation rules are in [`nix/home-manager.nix`](nix/home-manager.nix).
 
 Add another provider name after `quota-axi` supports it.
 The extension does not contain a fixed provider catalog, so every configured provider returned by `quota-axi` is rendered automatically.
@@ -93,7 +93,7 @@ Run all checks through Nix:
 nix flake check
 ```
 
-The pure JavaScript tests can also run directly:
+The JavaScript and Python unit tests and JavaScript syntax checks can also run directly:
 
 ```sh
 npm test
@@ -104,7 +104,7 @@ The flake includes an automated GNOME Shell 50 runtime check.
 It starts a headless devkit session, loads the packaged extension with deterministic fixture quota data, and observes the real panel actor through a dedicated test probe extension.
 The check verifies that startup and a disable-enable cycle both leave the extension active with the expected five-hour and weekly label, then rejects extension-specific JavaScript errors from the GNOME Shell log.
 
-Run only the GNOME runtime check on x86_64 Linux with:
+Run only the GNOME runtime check for the current system, for example on x86_64 Linux, with:
 
 ```sh
 nix build .#checks.x86_64-linux.gnome-runtime --print-build-logs

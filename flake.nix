@@ -103,8 +103,7 @@
                 QUOTA_AXI_FIXTURE = quotaAxiFixture;
                 DBUS_DAEMON = "${pkgs.dbus}/bin/dbus-daemon";
                 DBUS_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
-                GNOME_SHELL_SCHEMA_DIR =
-                  "${pkgs.gnome-shell}/share/gsettings-schemas/gnome-shell-${pkgs.gnome-shell.version}/glib-2.0/schemas";
+                GNOME_SHELL_SCHEMA_DIR = "${pkgs.gnome-shell}/share/gsettings-schemas/gnome-shell-${pkgs.gnome-shell.version}/glib-2.0/schemas";
                 MESA_PATH = pkgs.mesa;
               }
               ''
@@ -127,7 +126,7 @@
         }
       );
 
-      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-rfc-style);
+      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
 
       homeManagerModules.default = import ./nix/home-manager.nix {
         inherit self uuid;
