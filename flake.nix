@@ -71,6 +71,7 @@
                 nativeBuildInputs = [
                   pkgs.jq
                   pkgs.nodejs
+                  pkgs.python3
                 ];
               }
               ''
@@ -78,6 +79,7 @@
                 node --check ${self}/extension/extension.js
                 node --check ${self}/extension/quotaModel.js
                 node --check ${self}/extension/refreshModel.js
+                python -m unittest discover -s ${self}/tests -p 'test_*.py'
                 jq -e . ${self}/extension/metadata.json >/dev/null
                 touch "$out"
               '';

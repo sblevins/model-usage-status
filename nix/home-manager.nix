@@ -18,25 +18,10 @@ let
 
   enableExtension = pkgs.writeShellScript "enable-model-usage-status" ''
     set -eu
-    ${pkgs.python3}/bin/python3 - ${pkgs.glib}/bin/gsettings <<'PY'
-    import ast
-    import subprocess
-    import sys
-
-    uuid = "${uuid}"
-    gsettings = sys.argv[1]
-    command = [gsettings, "get", "org.gnome.shell", "enabled-extensions"]
-    current = subprocess.check_output(command, text=True).strip()
-    if current.startswith("@as "):
-        current = current[4:]
-    enabled = ast.literal_eval(current)
-    if uuid not in enabled:
-        enabled.append(uuid)
-        subprocess.run(
-            [gsettings, "set", "org.gnome.shell", "enabled-extensions", repr(enabled)],
-            check=True,
-        )
-    PY
+    ${pkgs.python3}/bin/python3 \
+      ${./enable-extension.py} \
+      ${pkgs.glib}/bin/gsettings \
+      ${lib.escapeShellArg uuid}
   '';
 in
 {

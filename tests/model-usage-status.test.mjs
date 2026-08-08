@@ -98,6 +98,39 @@ test('does not promote model-specific limits into account-level panel windows', 
   assert.equal(formatWindowName(normalized.windows[1]), 'Opus week');
 });
 
+test('preserves labels for code-review and other scoped windows', () => {
+  const normalized = normalizeQuotaPayload({
+    schemaVersion: 3,
+    providers: [provider({
+      windows: [
+        window({
+          id: 'code_review_five_hour',
+          label: 'code review session',
+        }),
+        window({
+          id: 'code_review_weekly',
+          label: 'code review week',
+          kind: 'weekly',
+          windowSeconds: 604800,
+        }),
+        window({
+          id: 'feature_weekly',
+          label: 'feature week',
+          kind: 'unknown',
+          windowSeconds: 604800,
+        }),
+      ],
+    })],
+  }).providers[0];
+
+  assert.equal(findPrimaryWindows(normalized).fiveHour, null);
+  assert.equal(findPrimaryWindows(normalized).weekly, null);
+  assert.deepEqual(
+    normalized.windows.map(formatWindowName),
+    ['code review session', 'code review week', 'feature week']
+  );
+});
+
 test('formats fresh provider headroom for the panel', () => {
   const normalized = normalizeQuotaPayload({
     schemaVersion: 3,
@@ -157,7 +190,7 @@ test('treats expired quota windows as unavailable and identifies the next expiry
   );
   assert.equal(
     formatWindowDetails(report.providers[0].windows[0], now),
-    'usage unavailable · reset due · 0.75x slower'
+    'usage unavailable · reset due'
   );
   assert.equal(nextQuotaExpiry(report, now), Date.parse('2026-08-09T11:00:00.000Z'));
 });

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model-usage-status.test.mjs",
+    "test": "node --test tests/model-usage-status.test.mjs && python3 -m unittest discover -s tests -p 'test_*.py'",
     "check": "node --check extension/extension.js && node --check extension/quotaModel.js && node --check extension/refreshModel.js"
   }
 }

@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
+import * as LoginManager from 'resource:///org/gnome/shell/misc/loginManager.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -112,7 +113,18 @@ class ModelUsageIndicator extends PanelMenu.Button {
     this._periodicSourceId = 0;
     this._commandTimeoutSourceId = 0;
     this._expirySourceId = 0;
+    this._refreshAfterCurrentProcess = false;
     this._destroyed = false;
+
+    this._loginManager = LoginManager.getLoginManager();
+    this._loginManager.connectObject(
+      'prepare-for-sleep',
+      (_manager, aboutToSuspend) => {
+        if (!aboutToSuspend)
+          this._resumeFromSleep();
+      },
+      this
+    );
 
     const box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
     this._label = new St.Label({
@@ -199,6 +211,9 @@ class ModelUsageIndicator extends PanelMenu.Button {
       if (this._destroyed)
         return;
 
+      const refreshAfterSettle = this._refreshAfterCurrentProcess;
+      this._refreshAfterCurrentProcess = false;
+
       try {
         const [, stdout, stderr] = completedProcess.communicate_utf8_finish(result);
         if (timedOut)
@@ -216,7 +231,25 @@ class ModelUsageIndicator extends PanelMenu.Button {
       } catch (error) {
         this._recordRefreshFailure(error);
       }
+
+      if (refreshAfterSettle && !this._destroyed)
+        this.refresh();
     });
+  }
+
+  _resumeFromSleep() {
+    if (this._destroyed)
+      return;
+
+    this._render();
+    this._scheduleExpiryRender();
+
+    if (this._process) {
+      this._refreshAfterCurrentProcess = true;
+      this._process.force_exit();
+    } else {
+      this.refresh();
+    }
   }
 
   _recordRefreshFailure(error) {
@@ -373,6 +406,7 @@ class ModelUsageIndicator extends PanelMenu.Button {
 
   destroy() {
     this._destroyed = true;
+    this._loginManager?.disconnectObject(this);
     if (this._periodicSourceId)
       GLib.source_remove(this._periodicSourceId);
     if (this._commandTimeoutSourceId)

@@ -97,17 +97,9 @@ export function findPrimaryWindows(provider) {
   const primary = {fiveHour: null, weekly: null};
 
   for (const window of provider.windows) {
-    if (
-      window.kind === 'model' ||
-      window.id.startsWith('model:') ||
-      window.id.startsWith('code_review_')
-    )
-      continue;
-
-    const type = standardWindowType(window);
-    if (type === '5h' && !primary.fiveHour)
+    if (window.id === 'five_hour' && !primary.fiveHour)
       primary.fiveHour = window;
-    else if (type === '7d' && !primary.weekly)
+    else if ((window.id === 'weekly' || window.id === 'seven_day') && !primary.weekly)
       primary.weekly = window;
   }
 
@@ -180,19 +172,21 @@ export function formatDurationUntil(timestamp, nowMs = Date.now()) {
 }
 
 export function formatWindowName(window) {
-  const standard = standardWindowType(window);
-  if (standard && window.kind !== 'model' && !window.id.startsWith('model:'))
-    return standard;
+  if (window.id === 'five_hour')
+    return '5h';
+  if (window.id === 'weekly' || window.id === 'seven_day')
+    return '7d';
 
   return window.label;
 }
 
 export function formatWindowDetails(window, nowMs = Date.now()) {
-  const remaining = window.percentRemaining === null || isWindowExpired(window, nowMs)
+  const expired = isWindowExpired(window, nowMs);
+  const remaining = window.percentRemaining === null || expired
     ? 'usage unavailable'
     : `${Math.round(window.percentRemaining)}% left`;
   const reset = formatDurationUntil(window.resetsAt, nowMs);
-  const pace = formatPace(window.pace);
+  const pace = expired ? '' : formatPace(window.pace);
 
   return [remaining, reset, pace].filter(Boolean).join(' · ');
 }
