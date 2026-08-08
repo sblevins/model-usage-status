@@ -15,15 +15,22 @@ import {
   formatPanelProvider,
   formatWindowDetails,
   formatWindowName,
-  normalizeQuotaPayload,
+  isWindowExpired,
+  nextQuotaExpiry,
   providerStatusText,
 } from './quotaModel.js';
+import {
+  markQuotaReportStale,
+  parseQuotaCommandResult,
+  resolveQuotaBinary,
+} from './refreshModel.js';
 
 const DEFAULT_CONFIG = Object.freeze({
   providers: ['claude', 'codex', 'grok'],
   refreshSeconds: 300,
   commandTimeoutSeconds: 45,
 });
+const MAX_EXPIRY_TIMER_MS = 24 * 60 * 60 * 1000;
 
 function readConfig() {
   const path = GLib.build_filenamev([
@@ -66,15 +73,15 @@ function boundedInteger(value, minimum, maximum, fallback) {
 }
 
 function findQuotaBinary(config) {
-  const candidates = [
-    config.binary,
-    GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'quota-axi']),
-    GLib.find_program_in_path('quota-axi'),
-  ];
-
-  return candidates.find(candidate =>
-    candidate && GLib.file_test(candidate, GLib.FileTest.IS_EXECUTABLE)
-  ) ?? null;
+  return resolveQuotaBinary({
+    override: config.binary,
+    candidates: [
+      GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'quota-axi']),
+      GLib.find_program_in_path('quota-axi'),
+    ],
+    isAbsolute: path => path.startsWith('/'),
+    isExecutable: path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE),
+  });
 }
 
 function textItem(text, styleClass = '') {
@@ -104,6 +111,7 @@ class ModelUsageIndicator extends PanelMenu.Button {
     this._process = null;
     this._periodicSourceId = 0;
     this._commandTimeoutSourceId = 0;
+    this._expirySourceId = 0;
     this._destroyed = false;
 
     const box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
@@ -142,11 +150,9 @@ class ModelUsageIndicator extends PanelMenu.Button {
     if (this._destroyed || this._process)
       return;
 
-    const binary = findQuotaBinary(this._config);
+    const {binary, error: binaryError} = findQuotaBinary(this._config);
     if (!binary) {
-      this._lastCheckedAt = new Date();
-      this._lastError = 'quota-axi was not found in ~/.local/bin or PATH';
-      this._render();
+      this._recordRefreshFailure(binaryError);
       return;
     }
 
@@ -162,14 +168,11 @@ class ModelUsageIndicator extends PanelMenu.Button {
         Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
       );
     } catch (error) {
-      this._lastCheckedAt = new Date();
-      this._lastError = `Could not start quota-axi: ${error.message}`;
-      this._render();
+      this._recordRefreshFailure(`Could not start quota-axi: ${error.message}`);
       return;
     }
 
     this._process = process;
-    this._lastError = '';
     this._render();
 
     let timedOut = false;
@@ -196,23 +199,64 @@ class ModelUsageIndicator extends PanelMenu.Button {
       if (this._destroyed)
         return;
 
-      this._lastCheckedAt = new Date();
-
       try {
         const [, stdout, stderr] = completedProcess.communicate_utf8_finish(result);
         if (timedOut)
           throw new Error(`quota-axi timed out after ${this._config.commandTimeoutSeconds}s`);
-        if (!completedProcess.get_successful())
-          throw new Error(firstErrorLine(stderr) || 'quota-axi exited unsuccessfully');
 
-        this._report = normalizeQuotaPayload(JSON.parse(stdout));
+        this._report = parseQuotaCommandResult({
+          stdout,
+          stderr,
+          successful: completedProcess.get_successful(),
+        });
+        this._lastCheckedAt = new Date();
         this._lastError = '';
+        this._scheduleExpiryRender();
+        this._render();
       } catch (error) {
-        this._lastError = error.message;
+        this._recordRefreshFailure(error);
       }
-
-      this._render();
     });
+  }
+
+  _recordRefreshFailure(error) {
+    this._lastCheckedAt = new Date();
+    this._lastError = error instanceof Error ? error.message : String(error);
+    this._report = markQuotaReportStale(this._report);
+    this._clearExpirySource();
+    this._render();
+  }
+
+  _clearExpirySource() {
+    if (this._expirySourceId)
+      GLib.source_remove(this._expirySourceId);
+    this._expirySourceId = 0;
+  }
+
+  _scheduleExpiryRender() {
+    this._clearExpirySource();
+
+    const nowMs = Date.now();
+    const expiryMs = nextQuotaExpiry(this._report, nowMs);
+    if (expiryMs === null)
+      return;
+
+    const delayMs = Math.min(
+      MAX_EXPIRY_TIMER_MS,
+      Math.max(1, Math.ceil(expiryMs - nowMs))
+    );
+    this._expirySourceId = GLib.timeout_add(
+      GLib.PRIORITY_DEFAULT,
+      delayMs,
+      () => {
+        this._expirySourceId = 0;
+        if (!this._destroyed) {
+          this._render();
+          this._scheduleExpiryRender();
+        }
+        return GLib.SOURCE_REMOVE;
+      }
+    );
   }
 
   _render() {
@@ -231,7 +275,10 @@ class ModelUsageIndicator extends PanelMenu.Button {
       return;
     }
 
-    const summary = this._report.providers.map(formatPanelProvider).join('  ·  ');
+    const nowMs = Date.now();
+    const summary = this._report.providers
+      .map(provider => formatPanelProvider(provider, nowMs))
+      .join('  ·  ');
     this._label.set_text(summary || 'No model providers');
 
     let warning = Boolean(this._lastError);
@@ -242,7 +289,7 @@ class ModelUsageIndicator extends PanelMenu.Button {
 
       const primary = findPrimaryWindows(provider);
       for (const window of [primary.fiveHour, primary.weekly]) {
-        if (!window || provider.state.status !== 'fresh')
+        if (!window || provider.state.status !== 'fresh' || isWindowExpired(window, nowMs))
           continue;
         if (window.percentRemaining !== null && window.percentRemaining < 20)
           critical = true;
@@ -330,6 +377,7 @@ class ModelUsageIndicator extends PanelMenu.Button {
       GLib.source_remove(this._periodicSourceId);
     if (this._commandTimeoutSourceId)
       GLib.source_remove(this._commandTimeoutSourceId);
+    this._clearExpirySource();
     if (this._process)
       this._process.force_exit();
 
@@ -339,12 +387,6 @@ class ModelUsageIndicator extends PanelMenu.Button {
     super.destroy();
   }
 });
-
-function firstErrorLine(stderr) {
-  if (typeof stderr !== 'string')
-    return '';
-  return stderr.split('\n').map(line => line.trim()).find(Boolean)?.slice(0, 240) ?? '';
-}
 
 export default class ModelUsageStatusExtension extends Extension {
   enable() {

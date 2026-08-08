@@ -6,9 +6,16 @@ import {
   formatDurationUntil,
   formatPanelProvider,
   formatWindowDetails,
+  formatWindowName,
+  nextQuotaExpiry,
   normalizeQuotaPayload,
   standardWindowType,
 } from '../extension/quotaModel.js';
+import {
+  markQuotaReportStale,
+  parseQuotaCommandResult,
+  resolveQuotaBinary,
+} from '../extension/refreshModel.js';
 
 function provider(overrides = {}) {
   return {
@@ -74,13 +81,11 @@ test('does not promote model-specific limits into account-level panel windows', 
     schemaVersion: 3,
     providers: [provider({
       windows: [
-        window({id: 'model:spark:5h', label: 'Spark session'}),
-        window(),
+        window({id: 'model:spark:5h', label: 'Spark session', kind: 'model'}),
         window({
-          id: 'weekly',
-          label: 'week',
-          kind: 'weekly',
-          percentRemaining: 60,
+          id: 'seven_day_opus',
+          label: 'Opus week',
+          kind: 'model',
           windowSeconds: 604800,
         }),
       ],
@@ -88,8 +93,9 @@ test('does not promote model-specific limits into account-level panel windows', 
   }).providers[0];
 
   const primary = findPrimaryWindows(normalized);
-  assert.equal(primary.fiveHour.id, 'five_hour');
-  assert.equal(primary.weekly.id, 'weekly');
+  assert.equal(primary.fiveHour, null);
+  assert.equal(primary.weekly, null);
+  assert.equal(formatWindowName(normalized.windows[1]), 'Opus week');
 });
 
 test('formats fresh provider headroom for the panel', () => {
@@ -109,19 +115,103 @@ test('formats fresh provider headroom for the panel', () => {
     })],
   }).providers[0];
 
-  assert.equal(formatPanelProvider(normalized), 'Claude 5h 74% 7d 42%');
+  assert.equal(
+    formatPanelProvider(normalized, Date.parse('2026-08-08T06:00:00.000Z')),
+    'Claude 5h 74% 7d 42%'
+  );
 });
 
 test('never presents stale percentages as current headroom', () => {
-  const normalized = normalizeQuotaPayload({
+  const report = normalizeQuotaPayload({
     schemaVersion: 3,
     providers: [provider({
       windows: [window({percentRemaining: 5})],
-      state: {status: 'stale', stale: true},
     })],
-  }).providers[0];
+  });
 
-  assert.equal(formatPanelProvider(normalized), 'Claude stale');
+  const staleReport = markQuotaReportStale(report);
+  assert.equal(formatPanelProvider(staleReport.providers[0]), 'Claude stale');
+  assert.equal(report.providers[0].state.status, 'fresh');
+});
+
+test('treats expired quota windows as unavailable and identifies the next expiry', () => {
+  const now = Date.parse('2026-08-08T11:00:00.000Z');
+  const report = normalizeQuotaPayload({
+    schemaVersion: 3,
+    providers: [provider({
+      windows: [
+        window({resetsAt: '2026-08-08T10:00:00.000Z'}),
+        window({
+          id: 'weekly',
+          kind: 'weekly',
+          windowSeconds: 604800,
+          resetsAt: '2026-08-09T11:00:00.000Z',
+        }),
+      ],
+    })],
+  });
+
+  assert.equal(
+    formatPanelProvider(report.providers[0], now),
+    'Claude 5h -- 7d 75%'
+  );
+  assert.equal(
+    formatWindowDetails(report.providers[0].windows[0], now),
+    'usage unavailable · reset due · 0.75x slower'
+  );
+  assert.equal(nextQuotaExpiry(report, now), Date.parse('2026-08-09T11:00:00.000Z'));
+});
+
+test('accepts normalized provider errors from an unsuccessful quota process', () => {
+  const report = parseQuotaCommandResult({
+    stdout: JSON.stringify({
+      schemaVersion: 3,
+      providers: [provider({
+        windows: [],
+        state: {
+          status: 'signed_out',
+          stale: false,
+          error: 'Sign in to Claude',
+        },
+      })],
+    }),
+    stderr: 'all providers unavailable',
+    successful: false,
+  });
+
+  assert.equal(report.providers[0].state.status, 'signed_out');
+  assert.equal(report.providers[0].state.error, 'Sign in to Claude');
+});
+
+test('uses process errors when an unsuccessful command has no valid report', () => {
+  assert.throws(
+    () => parseQuotaCommandResult({
+      stdout: 'not json',
+      stderr: 'quota command failed\nmore detail',
+      successful: false,
+    }),
+    /quota command failed/
+  );
+});
+
+test('fails closed when a configured quota binary cannot be used', () => {
+  const executables = new Set(['/fallback/quota-axi']);
+  const result = resolveQuotaBinary({
+    override: '/configured/quota-axi',
+    candidates: ['/fallback/quota-axi'],
+    isExecutable: path => executables.has(path),
+  });
+
+  assert.equal(result.binary, null);
+  assert.match(result.error, /not executable/);
+
+  const relative = resolveQuotaBinary({
+    override: 'quota-axi',
+    candidates: ['/fallback/quota-axi'],
+    isExecutable: path => executables.has(path),
+  });
+  assert.equal(relative.binary, null);
+  assert.match(relative.error, /absolute path/);
 });
 
 test('formats reset durations and pace in plain language', () => {

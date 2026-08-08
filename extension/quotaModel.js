@@ -97,7 +97,11 @@ export function findPrimaryWindows(provider) {
   const primary = {fiveHour: null, weekly: null};
 
   for (const window of provider.windows) {
-    if (window.id.startsWith('model:') || window.id.startsWith('code_review_'))
+    if (
+      window.kind === 'model' ||
+      window.id.startsWith('model:') ||
+      window.id.startsWith('code_review_')
+    )
       continue;
 
     const type = standardWindowType(window);
@@ -110,14 +114,33 @@ export function findPrimaryWindows(provider) {
   return primary;
 }
 
-export function formatPercentRemaining(window) {
-  if (!window || window.percentRemaining === null)
+export function isWindowExpired(window, nowMs = Date.now()) {
+  const resetMs = Date.parse(window?.resetsAt);
+  return Number.isFinite(resetMs) && resetMs <= nowMs;
+}
+
+export function nextQuotaExpiry(report, nowMs = Date.now()) {
+  let nextExpiry = null;
+
+  for (const provider of report?.providers ?? []) {
+    for (const window of provider.windows) {
+      const resetMs = Date.parse(window.resetsAt);
+      if (Number.isFinite(resetMs) && resetMs > nowMs)
+        nextExpiry = nextExpiry === null ? resetMs : Math.min(nextExpiry, resetMs);
+    }
+  }
+
+  return nextExpiry;
+}
+
+export function formatPercentRemaining(window, nowMs = Date.now()) {
+  if (!window || window.percentRemaining === null || isWindowExpired(window, nowMs))
     return '--';
 
   return `${Math.round(window.percentRemaining)}%`;
 }
 
-export function formatPanelProvider(provider) {
+export function formatPanelProvider(provider, nowMs = Date.now()) {
   if (provider.state.stale || provider.state.status === 'stale')
     return `${provider.label} stale`;
 
@@ -128,7 +151,7 @@ export function formatPanelProvider(provider) {
   if (!fiveHour && !weekly)
     return `${provider.label} ?`;
 
-  return `${provider.label} 5h ${formatPercentRemaining(fiveHour)} 7d ${formatPercentRemaining(weekly)}`;
+  return `${provider.label} 5h ${formatPercentRemaining(fiveHour, nowMs)} 7d ${formatPercentRemaining(weekly, nowMs)}`;
 }
 
 export function formatDurationUntil(timestamp, nowMs = Date.now()) {
@@ -158,14 +181,14 @@ export function formatDurationUntil(timestamp, nowMs = Date.now()) {
 
 export function formatWindowName(window) {
   const standard = standardWindowType(window);
-  if (standard && !window.id.startsWith('model:'))
+  if (standard && window.kind !== 'model' && !window.id.startsWith('model:'))
     return standard;
 
   return window.label;
 }
 
 export function formatWindowDetails(window, nowMs = Date.now()) {
-  const remaining = window.percentRemaining === null
+  const remaining = window.percentRemaining === null || isWindowExpired(window, nowMs)
     ? 'usage unavailable'
     : `${Math.round(window.percentRemaining)}% left`;
   const reset = formatDurationUntil(window.resetsAt, nowMs);

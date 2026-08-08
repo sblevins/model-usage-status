@@ -40,6 +40,7 @@
               cp extension/extension.js "$destination/"
               cp extension/metadata.json "$destination/"
               cp extension/quotaModel.js "$destination/"
+              cp extension/refreshModel.js "$destination/"
               cp extension/stylesheet.css "$destination/"
               runHook postInstall
             '';
@@ -76,6 +77,7 @@
                 node --test ${self}/tests/model-usage-status.test.mjs
                 node --check ${self}/extension/extension.js
                 node --check ${self}/extension/quotaModel.js
+                node --check ${self}/extension/refreshModel.js
                 jq -e . ${self}/extension/metadata.json >/dev/null
                 touch "$out"
               '';

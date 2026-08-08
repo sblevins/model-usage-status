@@ -69,9 +69,10 @@ The extension does not contain a fixed provider catalog, so every configured pro
 
 The extension starts `quota-axi --provider <configured providers> --json` asynchronously on each refresh.
 It parses only normalized quota data and never reads provider credentials itself.
-The last successful report remains visible if a later refresh fails, with the refresh error shown in the menu.
-Stale provider percentages are never presented as current headroom in the panel.
-An absent five-hour or weekly window is displayed as `--`, not estimated.
+The last successful report remains visible if a later refresh fails, but every retained provider is marked stale and the refresh error is shown in the menu.
+Provider percentages are never presented as current after a refresh failure or window reset.
+An absent or expired five-hour or weekly window is displayed as `--`, not estimated.
+An explicit binary override fails closed if the path is relative, missing, or not executable.
 
 Plain version: the extension asks the existing local quota tool for numbers and displays them without handling your login secrets.
 If a provider does not supply a number, the extension says that the number is unavailable.

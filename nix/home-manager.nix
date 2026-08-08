@@ -94,6 +94,10 @@ in
         assertion = cfg.commandTimeoutSeconds >= 5 && cfg.commandTimeoutSeconds <= 120;
         message = "programs.model-usage-status.commandTimeoutSeconds must be between 5 and 120";
       }
+      {
+        assertion = cfg.binary == null || lib.hasPrefix "/" cfg.binary;
+        message = "programs.model-usage-status.binary must be an absolute path";
+      }
     ];
 
     home.file.".local/share/gnome-shell/extensions/${uuid}".source =
@@ -102,7 +106,9 @@ in
     xdg.configFile."model-usage-status/config.json".text = builtins.toJSON configData + "\n";
 
     home.activation.enableModelUsageStatus = config.lib.dag.entryAfter [ "linkGeneration" ] ''
-      $DRY_RUN_CMD ${enableExtension} >/dev/null 2>&1 || true
+      if ! $DRY_RUN_CMD ${enableExtension} >/dev/null; then
+        echo "warning: could not enable ${uuid}; run 'gnome-extensions enable ${uuid}' in an active GNOME session" >&2
+      fi
     '';
   };
 }
