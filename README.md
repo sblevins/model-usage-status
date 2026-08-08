@@ -100,11 +100,17 @@ npm test
 npm run check
 ```
 
-A GNOME runtime smoke test can be performed with a development shell session:
+The flake includes an automated GNOME Shell 50 runtime check.
+It starts a headless devkit session, loads the packaged extension with deterministic fixture quota data, and observes the real panel actor through a dedicated test probe extension.
+The check verifies that startup and a disable-enable cycle both leave the extension active with the expected five-hour and weekly label, then rejects extension-specific JavaScript errors from the GNOME Shell log.
+
+Run only the GNOME runtime check on x86_64 Linux with:
 
 ```sh
-gnome-shell --devkit
+nix build .#checks.x86_64-linux.gnome-runtime --print-build-logs
 ```
+
+Plain version: this launches a private GNOME session, checks the numbers in the panel, turns the extension off and on, and makes sure it stays working without JavaScript errors.
 
 ## License
 

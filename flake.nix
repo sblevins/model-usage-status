@@ -61,6 +61,9 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          quotaAxiFixture = pkgs.writeShellScript "quota-axi-fixture" ''
+            cat ${./tests/fixtures/gnome-runtime-quota.json}
+          '';
         in
         {
           package = self.packages.${system}.default;
@@ -82,6 +85,30 @@
                 python -m unittest discover -s ${self}/tests -p 'test_*.py'
                 jq -e . ${self}/extension/metadata.json >/dev/null
                 touch "$out"
+              '';
+
+          gnome-runtime =
+            pkgs.runCommand "model-usage-status-gnome-runtime"
+              {
+                nativeBuildInputs = [
+                  pkgs.dbus
+                  pkgs.glib
+                  pkgs.gnome-shell
+                  pkgs.gnugrep
+                  pkgs.jq
+                  pkgs.mesa
+                ];
+                MODEL_USAGE_STATUS_PACKAGE = self.packages.${system}.default;
+                GNOME_RUNTIME_PROBE = "${self}/tests/gnome-runtime-probe";
+                QUOTA_AXI_FIXTURE = quotaAxiFixture;
+                DBUS_DAEMON = "${pkgs.dbus}/bin/dbus-daemon";
+                DBUS_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+                GNOME_SHELL_SCHEMA_DIR =
+                  "${pkgs.gnome-shell}/share/gsettings-schemas/gnome-shell-${pkgs.gnome-shell.version}/glib-2.0/schemas";
+                MESA_PATH = pkgs.mesa;
+              }
+              ''
+                bash ${self}/tests/gnome-runtime.sh
               '';
 
           home-manager-module =

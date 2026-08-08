@@ -1,3 +1,4 @@
+const QUOTA_SCHEMA_VERSION = 3;
 const FIVE_HOURS_SECONDS = 5 * 60 * 60;
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
 
@@ -22,9 +23,15 @@ export function normalizeQuotaPayload(payload) {
   if (!isObject(payload) || !Array.isArray(payload.providers))
     throw new Error('quota-axi returned an invalid response');
 
+  if (payload.schemaVersion !== QUOTA_SCHEMA_VERSION) {
+    throw new Error(
+      `quota-axi schema version ${String(payload.schemaVersion)} is unsupported; expected ${QUOTA_SCHEMA_VERSION}`
+    );
+  }
+
   return {
     generatedAt: cleanString(payload.generatedAt),
-    schemaVersion: finiteNumber(payload.schemaVersion),
+    schemaVersion: QUOTA_SCHEMA_VERSION,
     providers: payload.providers.map((provider, index) => normalizeProvider(provider, index)),
   };
 }

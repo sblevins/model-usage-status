@@ -66,6 +66,15 @@ test('rejects malformed quota output', () => {
   );
 });
 
+test('rejects incompatible quota-axi schema versions', () => {
+  for (const schemaVersion of [undefined, 2, 4, '3']) {
+    assert.throws(
+      () => normalizeQuotaPayload({schemaVersion, providers: []}),
+      /schema version .* unsupported; expected 3/
+    );
+  }
+});
+
 test('identifies canonical five-hour and weekly windows', () => {
   assert.equal(standardWindowType(window()), '5h');
   assert.equal(standardWindowType(window({

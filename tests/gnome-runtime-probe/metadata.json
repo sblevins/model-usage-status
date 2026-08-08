@@ -1,0 +1,7 @@
+{
+  "uuid": "model-usage-status-runtime-probe@sblevins.dev",
+  "name": "Model Usage Status Runtime Probe",
+  "description": "Observes the packaged extension during its GNOME runtime check.",
+  "version": 1,
+  "shell-version": ["50"]
+}
